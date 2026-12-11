@@ -15,7 +15,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # ---------- Settings ----------
 DATABASE_PATH = os.environ.get("DATABASE_PATH", "arena.db")
-APP_ENV = "development"
+APP_ENV = os.environ.get("APP_ENV", "development")
+SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-secret")
 
 MAX_ID = 2**63 - 1  # the largest integer SQLite can store
 DATE_MESSAGE = "Date must be a real date in YYYY-MM-DD format"
@@ -28,9 +29,14 @@ SEED_PASSWORDS = {
 }
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = "dev-only-secret"
+app.config["SECRET_KEY"] = SECRET_KEY
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+if APP_ENV == "production":
+    app.config["SESSION_COOKIE_SECURE"] = True  # send the cookie over HTTPS only
+    if not SECRET_KEY or SECRET_KEY == "dev-only-secret":
+        raise RuntimeError("SECRET_KEY must be set in production")
 
 
 # ---------- Database ----------
