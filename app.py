@@ -9,6 +9,8 @@ from functools import wraps
 from flask import Flask, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import pricing
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # ---------- Settings ----------
@@ -279,6 +281,107 @@ def logout():
 @login_required
 def me():
     return jsonify({"user": public_user(g.user)})
+
+
+# ---------- Bookings ----------
+BOOKING_SQL = (
+    "SELECT b.id, b.user_id, b.court_id, c.name AS court_name, b.play_date,"
+    " b.start_hour, b.hours, b.amount, b.status"
+    " FROM bookings b JOIN courts c ON c.id = b.court_id"
+)
+
+
+# AI-assisted (Claude)
+def check_booking_fields(court_id, play_date, start_hour, hours):
+    """Return a dict with one message per wrong field (empty if all are fine)."""
+    def is_int(value):
+        # True and False count as int in Python, so rule them out
+        return isinstance(value, int) and not isinstance(value, bool)
+
+    details = {}
+    if not is_int(court_id):
+        details["court_id"] = "Court must be a whole number"
+    if not is_real_date(play_date):
+        details["date"] = DATE_MESSAGE
+    if not is_int(start_hour) or not 6 <= start_hour <= 21:
+        details["start_hour"] = "Start hour must be a whole number from 6 to 21"
+    if not is_int(hours) or not 1 <= hours <= 3:
+        details["hours"] = "Hours must be a whole number from 1 to 3"
+    if "start_hour" not in details and "hours" not in details:
+        message = pricing.check_slot(start_hour, hours)
+        if message:
+            details["slot"] = message
+    return details
+
+
+# AI-assisted (Claude)
+@app.post("/api/bookings")
+@login_required
+def create_booking():
+    body = json_body()
+    if body is None:
+        return not_json_error()
+    court_id, play_date = body.get("court_id"), body.get("date")
+    start_hour, hours = body.get("start_hour"), body.get("hours")
+    details = check_booking_fields(court_id, play_date, start_hour, hours)
+    if details:
+        return validation_error(details)
+
+    with closing(get_db()) as db:
+        # Lock first, so two people cannot pass the clash check at the same moment
+        db.execute("BEGIN IMMEDIATE")
+        court = find_active_court(db, court_id)
+        if court is None:
+            return jsonify({"error": "Court not found"}), 404
+        clash = db.execute(
+            "SELECT id FROM bookings WHERE court_id = ? AND play_date = ? AND status = 'booked'"
+            " AND start_hour < ? AND start_hour + hours > ?",
+            (court_id, play_date, start_hour + hours, start_hour),
+        ).fetchone()
+        if clash:
+            return jsonify({"error": "Slot already booked"}), 409
+        # The server works out the price - any amount in the body is ignored
+        amount = pricing.quote(court["price_per_hour"], play_date, start_hour, hours)["total"]
+        cursor = db.execute(
+            "INSERT INTO bookings (user_id, court_id, play_date, start_hour, hours, amount)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (g.user["id"], court_id, play_date, start_hour, hours, amount),
+        )
+        db.commit()
+        booking = db.execute(BOOKING_SQL + " WHERE b.id = ?", (cursor.lastrowid,)).fetchone()
+    return jsonify(dict(booking)), 201
+
+
+# AI-assisted (Claude)
+@app.get("/api/bookings/mine")
+@login_required
+def my_bookings():
+    with closing(get_db()) as db:
+        rows = db.execute(
+            BOOKING_SQL + " WHERE b.user_id = ? ORDER BY b.play_date, b.start_hour, b.id",
+            (g.user["id"],),
+        ).fetchall()
+    return jsonify({"count": len(rows), "bookings": [dict(row) for row in rows]})
+
+
+# AI-assisted (Claude)
+@app.post("/api/bookings/<int:booking_id>/cancel")
+@login_required
+def cancel_booking(booking_id):
+    with closing(get_db()) as db:
+        booking = None
+        if booking_id <= MAX_ID:
+            booking = db.execute(BOOKING_SQL + " WHERE b.id = ?", (booking_id,)).fetchone()
+        if booking is None:
+            return jsonify({"error": "Booking not found"}), 404
+        if booking["user_id"] != g.user["id"] and g.user["role"] != "staff":
+            return jsonify({"error": "Not your booking"}), 403
+        if booking["status"] == "cancelled":
+            return jsonify({"error": "Booking already cancelled"}), 409
+        db.execute("UPDATE bookings SET status = 'cancelled' WHERE id = ?", (booking_id,))
+        db.commit()
+        booking = db.execute(BOOKING_SQL + " WHERE b.id = ?", (booking_id,)).fetchone()
+    return jsonify(dict(booking))
 
 
 # The live host starts with no database, so build it when the file is missing
