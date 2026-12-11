@@ -28,3 +28,13 @@ test("T6: todayISO gives the date in India after midnight", () => {
   assert.strictEqual(q.todayISO(new Date("2026-12-12T20:00:00Z")), "2026-12-13");
   assert.strictEqual(q.todayISO(new Date("2026-12-12T10:00:00Z")), "2026-12-12");
 });
+
+// AI-assisted (Claude)
+test("quoteSummary says 1 hour for a single slot", () => {
+  const quote = { subtotal: 375, gst: 68, total: 443, lines: [{}] };
+  assert.strictEqual(q.quoteSummary(quote), "1 hour: ₹375 + GST ₹68 = ₹443");
+});
+
+test("formatRupees uses Indian grouping", () => {
+  assert.strictEqual(q.formatRupees(125000), "₹1,25,000");
+});
