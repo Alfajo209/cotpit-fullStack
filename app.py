@@ -416,6 +416,36 @@ def admin_bookings():
     return jsonify({"count": len(rows), "date": play_date, "bookings": [dict(row) for row in rows]})
 
 
+# ---------- Price quote ----------
+# AI-assisted (Claude)
+def query_int(name):
+    """Read a whole number from the URL, or None if it is missing or not a number."""
+    value = request.args.get(name, "")
+    return int(value) if re.fullmatch(r"-?[0-9]{1,18}", value) else None
+
+
+# AI-assisted (Claude)
+@app.get("/api/quote")
+def get_quote():
+    court_id, play_date = query_int("court_id"), request.args.get("date")
+    start_hour, hours = query_int("start_hour"), query_int("hours")
+    details = check_booking_fields(court_id, play_date, start_hour, hours)
+    if details:
+        return validation_error(details)
+    with closing(get_db()) as db:
+        court = find_active_court(db, court_id)
+    if court is None:
+        return jsonify({"error": "Court not found"}), 404
+    price = pricing.quote(court["price_per_hour"], play_date, start_hour, hours)
+    return jsonify({
+        "court_id": court_id,
+        "date": play_date,
+        "start_hour": start_hour,
+        "hours": hours,
+        **price,
+    })
+
+
 # The live host starts with no database, so build it when the file is missing
 if not os.path.exists(DATABASE_PATH):
     init_db()

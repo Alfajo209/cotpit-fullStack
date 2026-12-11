@@ -1,10 +1,11 @@
 // app.js - booking page for Aadukalam Sports Arena
-// Uses slotLabel, formatRupees and todayISO from quote.js
+// Uses slotLabel, formatRupees, todayISO, buildQuoteUrl and quoteSummary from quote.js
 
 const byId = (id) => document.getElementById(id);
 
 let selectedHour = null;  // the start hour the user clicked
 let slotsRequest = 0;     // number of the newest slots request, so late replies are ignored
+let quoteRequest = 0;     // the same for quote requests
 
 // ---------- Talking to the server ----------
 // AI-assisted (Claude)
@@ -67,6 +68,7 @@ async function loadSlots() {
   const request = ++slotsRequest;
   const box = byId("slots");
   selectedHour = null;
+  updateQuote();
 
   const loading = document.createElement("p");
   loading.textContent = "Loading…";
@@ -104,6 +106,27 @@ function selectSlot(button, hour) {
   button.classList.add("selected");
   selectedHour = hour;
   showMessage("");
+  updateQuote();
+}
+
+// AI-assisted (Claude)
+async function updateQuote() {
+  const request = ++quoteRequest;
+  byId("quote").textContent = "";
+  if (selectedHour === null) return;
+  const url = buildQuoteUrl(byId("court-select").value, byId("date-input").value,
+    selectedHour, byId("hours-select").value);
+  try {
+    const quote = await api(url);
+    if (request === quoteRequest) byId("quote").textContent = quoteSummary(quote);
+  } catch (error) {
+    if (request === quoteRequest) showError(error);
+  }
+}
+
+function hoursChanged() {
+  showMessage("");
+  updateQuote();
 }
 
 function courtOrDateChanged() {
@@ -249,6 +272,7 @@ byId("register-form").addEventListener("submit", (event) => submitAuth(event, "/
 byId("logout-btn").addEventListener("click", logout);
 byId("court-select").addEventListener("change", courtOrDateChanged);
 byId("date-input").addEventListener("change", courtOrDateChanged);
+byId("hours-select").addEventListener("change", hoursChanged);
 byId("book-btn").addEventListener("click", bookSlot);
 
 async function start() {
