@@ -87,6 +87,11 @@ def health():
     return jsonify({"status": "ok", "env": APP_ENV})
 
 
+@app.get("/")
+def home():
+    return app.send_static_file("index.html")
+
+
 # AI-assisted (Claude)
 def find_active_court(db, court_id):
     """Return the active court, or None if it is missing or inactive."""

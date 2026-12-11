@@ -1,0 +1,96 @@
+/* AI-assisted (Claude) */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font-family: system-ui, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  color: #1d2b24;
+  background: #f2f5f1;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px max(16px, calc((100% - 880px) / 2));
+  color: #fff;
+  background: #14532d;
+}
+header p { margin: 0; color: #cfe5d5; }
+h1 { margin: 0; font-size: 1.4rem; line-height: 1.25; }
+h2 { margin: 0 0 12px; font-size: 1.15rem; }
+h3 { margin: 20px 0 8px; font-size: 1rem; }
+
+.user-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; min-width: 0; }
+#user-info { overflow-wrap: anywhere; }
+#logout-btn { color: #14532d; background: #fff; }
+
+main { max-width: 912px; margin: 0 auto; padding: 16px; }
+.card { margin-bottom: 16px; padding: 16px; border: 1px solid #d5ded7; border-radius: 10px; background: #fff; }
+.forms, .fields { display: grid; gap: 0 16px; grid-template-columns: 1fr; }
+
+label { display: block; margin-bottom: 4px; font-size: 0.9rem; font-weight: 600; }
+input, select {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  font: inherit;
+  border: 1px solid #9aaba0;
+  border-radius: 6px;
+  background: #fff;
+}
+
+button {
+  min-height: 44px;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #166534;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { filter: brightness(1.1); }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+
+#message { margin: 0 0 16px; padding: 12px; border-radius: 6px; background: #dcfce7; overflow-wrap: anywhere; }
+#message:empty { display: none; }
+#message.error { color: #7f1d1d; background: #fee2e2; }
+
+#slots { display: grid; gap: 8px; grid-template-columns: repeat(4, 1fr); }
+#slots p { grid-column: 1 / -1; margin: 0; }
+#slots button { padding: 8px 2px; }
+#slots .available { color: #14532d; border-color: #166534; background: #f0fdf4; }
+#slots .selected { color: #fff; background: #166534; }
+#slots .booked { color: #66736b; background: #e3e7e4; text-decoration: line-through; }
+
+#quote { min-height: 1.5em; font-weight: 600; }
+#book-btn { width: 100%; }
+
+#my-bookings { margin: 0; padding: 0; list-style: none; }
+#my-bookings li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid #d5ded7;
+}
+#my-bookings .court { flex: 1 1 100%; font-weight: 600; }
+#my-bookings .cancelled { color: #66736b; }
+.cancel-btn { margin-left: auto; color: #991b1b; border-color: #991b1b; background: #fff; }
+
+@media (min-width: 640px) {
+  .forms { grid-template-columns: 1fr 1fr; }
+  .fields { grid-template-columns: 2fr 1fr 1fr; }
+  #slots { grid-template-columns: repeat(8, 1fr); }
+  #book-btn { width: auto; }
+  #my-bookings .court { flex: 1 1 180px; }
+}
