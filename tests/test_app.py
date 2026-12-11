@@ -1,9 +1,6 @@
 import os
 
 os.environ["DATABASE_PATH"] = "test_arena.db"   # tests use their own database
-import subprocess
-import sys
-
 import pytest
 
 import app as arena
@@ -182,6 +179,9 @@ def test_quote_errors(client):
 
 
 def test_production_refuses_the_default_secret():
+    import subprocess
+    import sys
+
     env = {**os.environ, "APP_ENV": "production", "SECRET_KEY": "dev-only-secret"}
     result = subprocess.run([sys.executable, "-c", "import app"], env=env,
                             capture_output=True, text=True)
