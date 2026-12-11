@@ -40,3 +40,10 @@ def test_t4_last_slot_of_the_day_can_be_booked():
     assert pricing.check_slot(21, 1) is None
     assert pricing.check_slot(19, 3) is None
     assert pricing.check_slot(20, 3) == "Arena closes at 22:00"
+
+
+# AI-assisted (Claude)
+def test_t5_gst_rounds_half_up():
+    # 18% of 375 is 67.5, which must become 68
+    price = pricing.quote(300, "2026-12-14", 19, 1)
+    assert (price["subtotal"], price["gst"], price["total"]) == (375, 68, 443)
