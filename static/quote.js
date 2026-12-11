@@ -4,7 +4,8 @@
 function todayISO(now) {
   // Today's date in India as YYYY-MM-DD - the default value of the date box
   now = now || new Date();
-  return now.toISOString().slice(0, 10);
+  const indiaOffset = 330 * 60 * 1000;  // India is 5 hours 30 minutes ahead of UTC
+  return new Date(now.getTime() + indiaOffset).toISOString().slice(0, 10);
 }
 
 function slotLabel(hour) {
