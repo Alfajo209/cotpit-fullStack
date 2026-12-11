@@ -384,6 +384,27 @@ def cancel_booking(booking_id):
     return jsonify(dict(booking))
 
 
+# AI-assisted (Claude)
+@app.get("/api/admin/bookings")
+@staff_required
+def admin_bookings():
+    play_date = request.args.get("date")
+    if not is_real_date(play_date):
+        return validation_error({"date": DATE_MESSAGE})
+    with closing(get_db()) as db:
+        rows = db.execute(
+            "SELECT b.id, b.user_id, u.name AS customer_name, b.court_id, c.name AS court_name,"
+            " b.play_date, b.start_hour, b.hours, b.amount, b.status"
+            " FROM bookings b"
+            " JOIN courts c ON c.id = b.court_id"
+            " JOIN users u ON u.id = b.user_id"
+            " WHERE b.play_date = ?"
+            " ORDER BY b.court_id, b.start_hour, b.id",
+            (play_date,),
+        ).fetchall()
+    return jsonify({"count": len(rows), "date": play_date, "bookings": [dict(row) for row in rows]})
+
+
 # The live host starts with no database, so build it when the file is missing
 if not os.path.exists(DATABASE_PATH):
     init_db()
