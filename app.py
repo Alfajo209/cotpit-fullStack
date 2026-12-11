@@ -3,7 +3,7 @@ import os
 import sqlite3
 from contextlib import closing
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from werkzeug.security import generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -11,6 +11,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # ---------- Settings ----------
 DATABASE_PATH = os.environ.get("DATABASE_PATH", "arena.db")
 APP_ENV = "development"
+
+MAX_ID = 2**63 - 1  # the largest integer SQLite can store
 
 SEED_PASSWORDS = {
     "nandhini@aadukalam.in": "Staff@2026",  # staff
@@ -68,6 +70,41 @@ def server_error(error):
 @app.get("/api/health")
 def health():
     return jsonify({"status": "ok", "env": APP_ENV})
+
+
+# AI-assisted (Claude)
+def find_active_court(db, court_id):
+    """Return the active court, or None if it is missing or inactive."""
+    if court_id > MAX_ID:
+        return None
+    return db.execute(
+        "SELECT id, name, sport, price_per_hour FROM courts WHERE id = ? AND is_active = 1",
+        (court_id,),
+    ).fetchone()
+
+
+# AI-assisted (Claude)
+@app.get("/api/courts")
+def list_courts():
+    sql = "SELECT id, name, sport, price_per_hour FROM courts WHERE is_active = 1"
+    params = []
+    sport = request.args.get("sport")
+    if sport:
+        sql += " AND LOWER(sport) = LOWER(?)"
+        params.append(sport)
+    sql += " ORDER BY id"
+    with closing(get_db()) as db:
+        courts = [dict(row) for row in db.execute(sql, params)]
+    return jsonify({"count": len(courts), "courts": courts})
+
+
+@app.get("/api/courts/<int:court_id>")
+def get_court(court_id):
+    with closing(get_db()) as db:
+        court = find_active_court(db, court_id)
+    if court is None:
+        return jsonify({"error": "Court not found"}), 404
+    return jsonify(dict(court))
 
 
 # The live host starts with no database, so build it when the file is missing
