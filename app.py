@@ -1,7 +1,9 @@
 # app.py - Aadukalam Sports Arena booking server (Flask + sqlite3)
 import os
+import re
 import sqlite3
 from contextlib import closing
+from datetime import date
 
 from flask import Flask, jsonify, request
 from werkzeug.security import generate_password_hash
@@ -13,6 +15,7 @@ DATABASE_PATH = os.environ.get("DATABASE_PATH", "arena.db")
 APP_ENV = "development"
 
 MAX_ID = 2**63 - 1  # the largest integer SQLite can store
+DATE_MESSAGE = "Date must be a real date in YYYY-MM-DD format"
 
 SEED_PASSWORDS = {
     "nandhini@aadukalam.in": "Staff@2026",  # staff
@@ -105,6 +108,44 @@ def get_court(court_id):
     if court is None:
         return jsonify({"error": "Court not found"}), 404
     return jsonify(dict(court))
+
+
+# AI-assisted (Claude)
+def is_real_date(value):
+    """Return True only for a real calendar date written as YYYY-MM-DD."""
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def validation_error(details):
+    return jsonify({"error": "Validation failed", "details": details}), 400
+
+
+# AI-assisted (Claude)
+@app.get("/api/courts/<int:court_id>/slots")
+def court_slots(court_id):
+    play_date = request.args.get("date")
+    with closing(get_db()) as db:
+        if find_active_court(db, court_id) is None:
+            return jsonify({"error": "Court not found"}), 404
+        if not is_real_date(play_date):
+            return validation_error({"date": DATE_MESSAGE})
+        bookings = db.execute(
+            "SELECT start_hour, hours FROM bookings"
+            " WHERE court_id = ? AND play_date = ? AND status = 'booked'",
+            (court_id, play_date),
+        ).fetchall()
+    # A 2-hour booking at 18 takes both 18 and 19
+    taken = set()
+    for booking in bookings:
+        taken.update(range(booking["start_hour"], booking["start_hour"] + booking["hours"]))
+    slots = [{"hour": hour, "available": hour not in taken} for hour in range(6, 22)]
+    return jsonify({"court_id": court_id, "date": play_date, "slots": slots})
 
 
 # The live host starts with no database, so build it when the file is missing
