@@ -4,9 +4,10 @@ import re
 import sqlite3
 from contextlib import closing
 from datetime import date
+from functools import wraps
 
-from flask import Flask, jsonify, request
-from werkzeug.security import generate_password_hash
+from flask import Flask, g, jsonify, request, session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -25,6 +26,9 @@ SEED_PASSWORDS = {
 }
 
 app = Flask(__name__)
+app.config["SECRET_KEY"] = "dev-only-secret"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 
 # ---------- Database ----------
@@ -146,6 +150,135 @@ def court_slots(court_id):
         taken.update(range(booking["start_hour"], booking["start_hour"] + booking["hours"]))
     slots = [{"hour": hour, "available": hour not in taken} for hour in range(6, 22)]
     return jsonify({"court_id": court_id, "date": play_date, "slots": slots})
+
+
+# ---------- Login helpers ----------
+# AI-assisted (Claude)
+def public_user(user):
+    """The user fields that are safe to send (never password_hash)."""
+    return {key: user[key] for key in ("id", "name", "email", "role")}
+
+
+# AI-assisted (Claude)
+def current_user():
+    """Return the logged-in user's row, or None."""
+    user_id = session.get("user_id")
+    if user_id is None:
+        return None
+    with closing(get_db()) as db:
+        return db.execute(
+            "SELECT id, name, email, role FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+
+
+# AI-assisted (Claude)
+def login_required(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        g.user = current_user()
+        if g.user is None:
+            return jsonify({"error": "Login required"}), 401
+        return view(*args, **kwargs)
+    return wrapper
+
+
+# AI-assisted (Claude)
+def staff_required(view):
+    @wraps(view)
+    @login_required
+    def wrapper(*args, **kwargs):
+        if g.user["role"] != "staff":
+            return jsonify({"error": "Staff only"}), 403
+        return view(*args, **kwargs)
+    return wrapper
+
+
+# AI-assisted (Claude)
+def json_body():
+    """Return the request body as a dict, or None if it is not a JSON object."""
+    body = request.get_json(silent=True)
+    return body if isinstance(body, dict) else None
+
+
+def not_json_error():
+    return jsonify({"error": "Request body must be JSON"}), 400
+
+
+# ---------- Auth endpoints ----------
+# AI-assisted (Claude)
+@app.post("/api/auth/register")
+def register():
+    body = json_body()
+    if body is None:
+        return not_json_error()
+    name, email, password = body.get("name"), body.get("email"), body.get("password")
+    name = name.strip() if isinstance(name, str) else ""
+    email = email.strip().lower() if isinstance(email, str) else ""
+    password = password if isinstance(password, str) else ""
+
+    details = {}
+    if not 2 <= len(name) <= 60:
+        details["name"] = "Name must be 2 to 60 characters"
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        details["email"] = "Enter a valid email address"
+    if (len(password) < 8 or not any(ch.isalpha() for ch in password)
+            or not any(ch.isdigit() for ch in password)):
+        details["password"] = "Password must be 8 or more characters with a letter and a digit"
+    if details:
+        return validation_error(details)
+
+    with closing(get_db()) as db:
+        try:
+            # The role is always 'customer' - any role in the body is ignored
+            cursor = db.execute(
+                "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'customer')",
+                (name, email, generate_password_hash(password)),
+            )
+            db.commit()
+        except sqlite3.IntegrityError:
+            return jsonify({"error": "Email already registered"}), 409
+        user = db.execute("SELECT * FROM users WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    session.clear()
+    session["user_id"] = user["id"]
+    return jsonify({"user": public_user(user)}), 201
+
+
+# AI-assisted (Claude)
+@app.post("/api/auth/login")
+def login():
+    body = json_body()
+    if body is None:
+        return not_json_error()
+    details = {}
+    for field in ("email", "password"):
+        value = body.get(field)
+        if not isinstance(value, str) or not value.strip():
+            details[field] = field.capitalize() + " is required"
+    if details:
+        return validation_error(details)
+
+    with closing(get_db()) as db:
+        user = db.execute(
+            "SELECT * FROM users WHERE email = ?", (body["email"].strip().lower(),)
+        ).fetchone()
+    # Same message for both cases, so nobody can find out which emails exist
+    if user is None or not check_password_hash(user["password_hash"], body["password"]):
+        return jsonify({"error": "Invalid email or password"}), 401
+    session.clear()
+    session["user_id"] = user["id"]
+    return jsonify({"user": public_user(user)})
+
+
+@app.post("/api/auth/logout")
+def logout():
+    session.clear()
+    return jsonify({"status": "logged out"})
+
+
+@app.get("/api/auth/me")
+@login_required
+def me():
+    return jsonify({"user": public_user(g.user)})
 
 
 # The live host starts with no database, so build it when the file is missing
