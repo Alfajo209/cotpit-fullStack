@@ -33,3 +33,10 @@ def test_t3_peak_price_starts_at_6_pm():
     # Monday: 5 PM is normal price, 6 PM is 25% more
     assert pricing.hourly_rate(400, "2026-12-14", 17) == 400
     assert pricing.hourly_rate(400, "2026-12-14", 18) == 500
+
+
+# AI-assisted (Claude)
+def test_t4_last_slot_of_the_day_can_be_booked():
+    assert pricing.check_slot(21, 1) is None
+    assert pricing.check_slot(19, 3) is None
+    assert pricing.check_slot(20, 3) == "Arena closes at 22:00"
